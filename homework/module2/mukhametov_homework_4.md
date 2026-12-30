@@ -256,3 +256,178 @@ Docker за замовчуванням використовує мережу т�
 Підтверджено відсутність публікації порту контейнера на хості та пояснено принципи мережевої ізоляції Docker.
 
 ---
+## Завдання 4. Port Mapping та NAT (4 бали)
+
+### Перевірка доступності порту 8080
+
+```bash
+sudo ss -ltnp 'sport = :8080'
+```
+
+Результат:
+
+```text
+State   Recv-Q   Send-Q   Local Address:Port   Peer Address:Port   Process
+```
+
+Активні TCP-сокети прослуховування на порту 8080 відсутні.
+
+### Запуск контейнера з публікацією порту
+
+```bash
+sudo docker run -d -p 8080:80 --name web-server nginx
+```
+
+Результат:
+
+```text
+dae87d5a28de231bb0b83354b05730fb940312a4b6efe25bd29d014237835da4
+```
+
+### Перевірка запущених контейнерів
+
+```bash
+sudo docker ps
+```
+
+Результат:
+
+```text
+CONTAINER ID   IMAGE   COMMAND                  CREATED          STATUS          PORTS                                     NAMES
+dae87d5a28de   nginx   "/docker-entrypoint.…"   24 seconds ago   Up 23 seconds   0.0.0.0:8080->80/tcp, [::]:8080->80/tcp   web-server
+55a6b0626cf2   nginx   "/docker-entrypoint.…"   11 minutes ago   Up 11 minutes   80/tcp                                    test-net
+```
+
+Обидва контейнери успішно працюють. Для контейнера web-server налаштовано публікацію порту 8080 хоста на порт 80 контейнера.
+
+### Перевірка доступності вебсервера
+
+```bash
+curl localhost:8080
+```
+
+Ключовий фрагмент отриманої HTML-відповіді:
+
+```html
+<!DOCTYPE html>
+<html>
+<head>
+<title>Welcome to nginx!</title>
+```
+
+```html
+<h1>Welcome to nginx!</h1>
+<p>If you see this page, nginx is successfully installed and working.
+Further configuration is required for the web server, reverse proxy,
+API gateway, load balancer, content cache, or other features.</p>
+```
+
+Отримання HTML-сторінки Nginx підтверджує працездатність вебсервера через опублікований порт 8080.
+
+### Дослідження таблиці NAT
+
+```bash
+sudo iptables -t nat -L -n
+```
+
+Результат:
+
+```text
+Chain PREROUTING (policy ACCEPT)
+target     prot opt source               destination
+DOCKER     all  --  0.0.0.0/0            0.0.0.0/0            ADDRTYPE match dst-type LOCAL
+
+Chain INPUT (policy ACCEPT)
+target     prot opt source               destination
+
+Chain OUTPUT (policy ACCEPT)
+target     prot opt source               destination
+DOCKER     all  --  0.0.0.0/0           !127.0.0.0/8          ADDRTYPE match dst-type LOCAL
+
+Chain POSTROUTING (policy ACCEPT)
+target     prot opt source               destination
+MASQUERADE  all  --  172.17.0.0/16        0.0.0.0/0
+
+Chain DOCKER (2 references)
+target     prot opt source               destination
+DNAT       tcp  --  0.0.0.0/0            0.0.0.0/0            tcp dpt:8080 to:172.17.0.3:80
+```
+
+### Перевірка мережевої конфігурації контейнера
+
+```bash
+sudo docker inspect --format '{{json .NetworkSettings.Networks}}' web-server
+```
+
+Отримані параметри:
+
+| Параметр | Значення |
+|---|---|
+| Контейнер | web-server |
+| Network | bridge |
+| IPAddress | 172.17.0.3 |
+| Gateway | 172.17.0.1 |
+| IPPrefixLen | 16 |
+| MAC-адреса | 4a:2c:a4:b2:cd:3b |
+| Host Port | 8080 |
+| Container Port | 80 |
+
+### Аналіз правила DNAT
+
+У ланцюгу DOCKER таблиці nat знайдено правило:
+
+```text
+DNAT tcp -- 0.0.0.0/0 0.0.0.0/0 tcp dpt:8080 to:172.17.0.3:80
+```
+
+Пояснення параметрів:
+
+- `DNAT` — Destination Network Address Translation, трансляція адреси призначення.
+- `tcp` — транспортний протокол TCP.
+- `dpt:8080` — порт призначення вхідного пакета.
+- `to:172.17.0.3:80` — нова IP-адреса та порт призначення.
+
+Правило забезпечує перенаправлення відповідного вхідного трафіку з порту 8080 хоста на порт 80 контейнера web-server.
+
+### Принцип роботи Port Mapping
+
+Параметр `-p 8080:80` встановлює відповідність між портом хоста та портом контейнера.
+
+Docker автоматично налаштовує необхідні мережеві правила для забезпечення доступу до контейнера через опублікований порт.
+
+У результаті вебсервер доступний за адресою:
+
+```text
+http://localhost:8080
+```
+
+### Принцип роботи NAT
+
+NAT (Network Address Translation) — механізм трансляції мережевих адрес.
+
+У досліджуваній конфігурації Docker використовує:
+
+- **DNAT** — змінює адресу та порт призначення пакета для перенаправлення вхідного трафіку до контейнера.
+- **MASQUERADE** — забезпечує трансляцію вихідної IP-адреси контейнерів під час доступу до зовнішніх мереж.
+
+### Порівняння контейнерів
+
+| Параметр | test-net | web-server |
+|---|---|---|
+| IP-адреса | 172.17.0.2 | 172.17.0.3 |
+| Мережа | bridge | bridge |
+| Порт контейнера | 80 | 80 |
+| Порт хоста | Відсутній | 8080 |
+| Port Mapping | Ні | Так |
+
+### Висновок
+
+У межах завдання успішно запущено контейнер Nginx із публікацією порту 8080 хоста на порт 80 контейнера.
+
+За допомогою curl підтверджено доступність вебсервера.
+
+У таблиці NAT виявлено правило DNAT, яке забезпечує перенаправлення відповідного вхідного TCP-трафіку на адресу 172.17.0.3:80.
+
+Досліджено механізми Port Mapping, DNAT та MASQUERADE, а також визначено відмінності між контейнерами з опублікованими та неопублікованими портами.
+
+---
