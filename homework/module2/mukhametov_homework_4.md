@@ -511,3 +511,86 @@ flowchart TD
 Встановлено, що Service забезпечує стабільну точку мережевого доступу до Pod, а kube-proxy налаштовує правила перенаправлення та розподілу мережевого трафіку.
 
 ---
+## Загальний висновок
+
+У межах домашнього завдання №4 досліджено основні принципи функціонування мережевої інфраструктури в DevOps.
+
+Під час виконання роботи:
+
+- проаналізовано таблицю маршрутизації Linux та визначено шлюз за замовчуванням;
+- досліджено ланцюги INPUT, FORWARD та OUTPUT утиліти iptables;
+- встановлено та налаштовано Docker Engine в Ubuntu 22.04;
+- досліджено мережеву ізоляцію контейнерів у мережі bridge;
+- визначено внутрішні IP-адреси контейнерів та їхні мережеві параметри;
+- реалізовано Port Mapping між портом 8080 хоста та портом 80 контейнера Nginx;
+- підтверджено працездатність вебсервера за допомогою curl;
+- досліджено правила DNAT та MASQUERADE;
+- розглянуто мережеву архітектуру Kubernetes, призначення Pod, Service та kube-proxy.
+
+Отримано практичні навички роботи з маршрутизацією, фільтрацією мережевого трафіку, контейнеризацією та трансляцією мережевих адрес.
+
+Усі п'ять завдань виконано відповідно до поставлених вимог.
+
+---
+## Повний список використаних команд термінала
+
+### Підготовка репозиторію
+
+```bash
+cd ~
+git clone https://github.com/imukhametov-ui/computer-networks4.git
+cd computer-networks4
+ls -R
+git status
+```
+
+### Завдання 1. Маршрутизація
+
+```bash
+ip route
+```
+
+### Завдання 2. Firewall
+
+```bash
+sudo iptables -L -n
+```
+
+### Встановлення та налаштування Docker
+
+```bash
+docker --version
+sudo systemctl status docker --no-pager
+sudo apt update
+sudo apt install docker.io -y
+sudo systemctl enable --now docker
+docker --version
+sudo systemctl status docker --no-pager
+sudo docker run --rm hello-world
+```
+
+### Завдання 3. Мережева ізоляція Docker
+
+```bash
+sudo docker run -d --name test-net nginx
+sudo docker ps
+sudo docker inspect test-net
+sudo docker inspect --format '{{json .NetworkSettings.Networks}}' test-net
+```
+
+### Завдання 4. Port Mapping та NAT
+
+```bash
+sudo ss -ltnp 'sport = :8080'
+sudo docker run -d -p 8080:80 --name web-server nginx
+sudo docker ps
+curl localhost:8080
+sudo iptables -t nat -L -n
+sudo docker inspect --format '{{json .NetworkSettings.Networks}}' web-server
+```
+
+### Завдання 5. Kubernetes
+
+Теоретичне завдання. Виконання команд термінала не передбачено.
+
+---
